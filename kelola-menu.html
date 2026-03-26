@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kelola Menu</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: sans-serif; background: #f4f4f4; margin: 0; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; }
+        h1 { text-align: center; border-bottom: 2px solid #333; padding-bottom: 10px; }
+        .form-box { background: #eee; padding: 20px; border-radius: 8px; margin-bottom: 30px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .btn-save { background: #28a745; color: white; border: none; padding: 12px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%; }
+        .btn-save:hover { background: #218838; }
+        .btn-group { display: flex; gap: 10px; }
+        .btn-cancel { background: #6c757d; color: white; border: none; padding: 12px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; width: 100%; display: none; }
+        .btn-cancel.show { display: block; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; font-size: 14px; }
+        th { background: #333; color: white; }
+        .img-preview { width: 50px; height: 50px; object-fit: cover; border-radius: 5px; }
+        .btn-action-table { border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; margin-right: 5px; }
+        .btn-edit { background: #007bff; color: white; }
+        .btn-status { background: #ffc107; color: black; }
+        .btn-delete { background: #dc3545; color: white; }
+        .status-habis { color: red; font-weight: bold; }
+        .status-tersedia { color: green; font-weight: bold; }
+        .back-link { display: block; margin-bottom: 20px; text-decoration: none; color: #555; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <a href="admin.html" class="back-link">← Kembali ke Dashboard</a>
+    <h1>🍮 Kelola Menu Restoran</h1>
+
+    <div class="form-box">
+        <h3 id="formTitle">Tambah Menu Baru</h3>
+        <input type="hidden" id="editId" value="">
+        <div class="form-group">
+            <label>Nama Menu</label>
+            <input type="text" id="namaMenu" placeholder="Contoh: Es Teh Manis">
+        </div>
+        <div class="form-group">
+            <label>Harga (Rp)</label>
+            <input type="number" id="hargaMenu" placeholder="Contoh: 5000">
+        </div>
+        <div class="form-group">
+            <label>Kategori</label>
+            <select id="kategoriMenu">
+                <option value="makanan">Makanan</option>
+                <option value="minuman">Minuman</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Link Gambar (URL)</label>
+            <input type="text" id="gambarMenu" placeholder="https://contoh-gambar.com/teh.jpg">
+        </div>
+        <div class="btn-group">
+            <button class="btn-save" onclick="simpanMenu()">Simpan</button>
+            <button id="btnBatal" class="btn-cancel" onclick="batalEdit()">Batal</button>
+        </div>
+    </div>
+
+    <h3>Daftar Menu Saat Ini</h3>
+    <div id="menuListContainer">
+        <p>Memuat data...</p>
+    </div>
+</div>
+
+<script>
+    const SUPABASE_URL = 'https://rcloahwtsmjebdzhxjpt.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_V19-WmLGNBHY0tzWP53qsA_jf40BRCu';
+    const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    window.onload = loadMenuData;
+
+    async function loadMenuData() {
+        try {
+            const { data, error } = await _supabase.from('menus').select('*').order('id', { ascending: true });
+            const container = document.getElementById('menuListContainer');
+            
+            if (error) {
+                console.error("Error load data:", error);
+                container.innerHTML = '<p style="color:red">Gagal memuat data: ' + error.message + '</p>';
+                return;
+            }
+            if (!data || data.length === 0) {
+                container.innerHTML = '<p>Belum ada menu. Silakan tambah menu baru.</p>';
+                return;
+            }
+
+            let html = '<table><thead><tr><th>Gambar</th><th>Nama</th><th>Harga</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
+            data.forEach(item => {
+                const statusClass = item.is_available ? 'status-tersedia' : 'status-habis';
+                const statusText = item.is_available ? 'Tersedia' : 'Habis';
+                html += '<tr>';
+                html += '<td><img src="' + item.image_url + '" class="img-preview" onerror="this.src=\'https://via.placeholder.com/50\'"></td>';
+                html += '<td><strong>' + escapeHtml(item.name) + '</strong><br><small>' + item.category + '</small></td>';
+                html += '<td>Rp ' + item.price.toLocaleString('id-ID') + '</td>';
+                html += '<td class="' + statusClass + '">' + statusText + '</td>';
+                html += '<td>';
+                html += '<button class="btn-action-table btn-edit" onclick="editMenu(' + item.id + ', \'' + escapeHtml(item.name) + '\', ' + item.price + ', \'' + item.category + '\', \'' + item.image_url + '\')">Edit</button> ';
+                html += '<button class="btn-action-table btn-status" onclick="toggleStatus(' + item.id + ', ' + !item.is_available + ')">Ubah Status</button> ';
+                html += '<button class="btn-action-table btn-delete" onclick="deleteMenu(' + item.id + ')">Hapus</button>';
+                html += '</td>';
+                html += '</tr>';
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        } catch (err) {
+            console.error("Unexpected error in loadMenuData:", err);
+            document.getElementById('menuListContainer').innerHTML = '<p style="color:red">Terjadi kesalahan: ' + err.message + '</p>';
+        }
+    }
+
+    // Helper untuk menghindari XSS
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, function(m) {
+            if (m === '&') return '&amp;';
+            if (m === '<') return '&lt;';
+            if (m === '>') return '&gt;';
+            return m;
+        }).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, function(c) {
+            return c;
+        });
+    }
+
+    function editMenu(id, name, price, category, image_url) {
+        document.getElementById('editId').value = id;
+        document.getElementById('namaMenu').value = name;
+        document.getElementById('hargaMenu').value = price;
+        document.getElementById('kategoriMenu').value = category;
+        document.getElementById('gambarMenu').value = image_url;
+        document.getElementById('formTitle').innerText = "Edit Menu";
+        document.getElementById('btnBatal').classList.add('show');
+        window.scrollTo(0, 0);
+    }
+
+    function batalEdit() {
+        document.getElementById('editId').value = "";
+        document.getElementById('namaMenu').value = "";
+        document.getElementById('hargaMenu').value = "";
+        document.getElementById('kategoriMenu').value = "makanan";
+        document.getElementById('gambarMenu').value = "";
+        document.getElementById('formTitle').innerText = "Tambah Menu Baru";
+        document.getElementById('btnBatal').classList.remove('show');
+    }
+
+    async function simpanMenu() {
+        const id = document.getElementById('editId').value;
+        const nama = document.getElementById('namaMenu').value.trim();
+        const harga = parseInt(document.getElementById('hargaMenu').value);
+        const kategori = document.getElementById('kategoriMenu').value;
+        const gambar = document.getElementById('gambarMenu').value.trim();
+
+        if (!nama || !harga || !gambar) {
+            alert("Isi semua data dengan benar!");
+            return;
+        }
+
+        try {
+            let result;
+            if (id) {
+                result = await _supabase.from('menus').update({
+                    name: nama,
+                    price: harga,
+                    category: kategori,
+                    image_url: gambar
+                }).eq('id', id);
+            } else {
+                result = await _supabase.from('menus').insert([{
+                    name: nama,
+                    price: harga,
+                    category: kategori,
+                    image_url: gambar,
+                    is_available: true
+                }]);
+            }
+
+            if (result.error) {
+                alert("Gagal menyimpan: " + result.error.message);
+                console.error(result.error);
+            } else {
+                alert("Menu berhasil disimpan!");
+                batalEdit();
+                loadMenuData();
+            }
+        } catch (err) {
+            alert("Terjadi kesalahan: " + err.message);
+            console.error(err);
+        }
+    }
+
+    async function toggleStatus(id, newStatus) {
+        try {
+            const { error } = await _supabase.from('menus').update({ is_available: newStatus }).eq('id', id);
+            if (error) {
+                alert("Gagal mengubah status: " + error.message);
+                console.error(error);
+            } else {
+                loadMenuData();
+            }
+        } catch (err) {
+            alert("Error: " + err.message);
+            console.error(err);
+        }
+    }
+
+    async function deleteMenu(id) {
+        // Pastikan id valid
+        if (!id || isNaN(id)) {
+            alert("ID menu tidak valid!");
+            console.error("Invalid ID:", id);
+            return;
+        }
+
+        const konfirmasi = confirm("Apakah Anda yakin ingin menghapus menu ini? Tindakan ini tidak dapat dibatalkan.");
+        if (!konfirmasi) return;
+
+        try {
+            console.log("Menghapus menu dengan ID:", id);
+            const { data, error } = await _supabase.from('menus').delete().eq('id', id);
+            if (error) {
+                alert("Gagal menghapus menu: " + error.message);
+                console.error("Delete error:", error);
+            } else {
+                alert("Menu berhasil dihapus!");
+                loadMenuData();
+            }
+        } catch (err) {
+            alert("Terjadi kesalahan saat menghapus: " + err.message);
+            console.error(err);
+        }
+    }
+</script>
+</body>
+</html>
